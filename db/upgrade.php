@@ -112,5 +112,14 @@ function xmldb_qtype_matrix_upgrade(int $oldversion): bool
         upgrade_plugin_savepoint(true, 2024070900, 'qtype', 'matrix');
     }
 
+    if ($oldversion < 2024070902) {
+        // Answer statements are no longer shuffled by default. Existing questions keep their setting.
+        $table = new xmldb_table('qtype_matrix');
+        $field = new xmldb_field('shuffleanswers', XMLDB_TYPE_INTEGER, '1', XMLDB_UNSIGNED, XMLDB_NOTNULL, null, '0');
+        $dbman->change_field_default($table, $field);
+
+        upgrade_plugin_savepoint(true, 2024070902, 'qtype', 'matrix');
+    }
+
     return true;
 }
