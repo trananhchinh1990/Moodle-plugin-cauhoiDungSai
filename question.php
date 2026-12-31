@@ -222,6 +222,10 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
 
     public function validate_can_regrade_with_other_version(question_definition $otherversion): ?string
     {
+        $basemessage = parent::validate_can_regrade_with_other_version($otherversion);
+        if ($basemessage) {
+            return $basemessage;
+        }
         if (count($this->rows) != count($otherversion->rows) || count($this->cols) != count($otherversion->cols)) {
             return get_string('cannotregradesize', 'qtype_matrix');
         }
@@ -469,6 +473,9 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     public function grade_response(array $response): array
     {
+        if (!$this->rows) {
+            return [0, question_state::$gradedwrong];
+        }
         $grade = $this->grading()->grade_question($this, $response);
         $state = question_state::graded_state_for_fraction($grade);
         return [$grade, $state];

@@ -37,7 +37,8 @@ class backup_qtype_matrix_plugin extends backup_qtype_plugin {
         // Now create the qtype own structures.
         $matrix = new backup_nested_element('matrix',
             ['id'],
-            ['grademethod', 'multiple', 'shuffleanswers', 'renderer']);
+            ['grademethod', 'multiple', 'shuffleanswers', 'usedndui', 'renderer',
+                'partialgrade1', 'partialgrade2', 'partialgrade3']);
 
         $matrixcols = new backup_nested_element('cols');
         $matrixcol = new backup_nested_element('col', ['id'], ['shorttext', 'description']);
@@ -61,7 +62,10 @@ class backup_qtype_matrix_plugin extends backup_qtype_plugin {
         $matrixweights->add_child($matrixweight);
 
         // Set source to populate the data.
-        $matrix->set_source_table('qtype_matrix', ['questionid' => backup::VAR_PARENTID]);
+        $matrix->set_source_sql('SELECT m.*, o.partialgrade1, o.partialgrade2, o.partialgrade3
+                                   FROM {qtype_matrix} m
+                              LEFT JOIN {qtype_matrix_options} o ON o.questionid = m.questionid
+                                  WHERE m.questionid = ?', [backup::VAR_PARENTID]);
         $matrixcol->set_source_table('qtype_matrix_cols', ['matrixid' => backup::VAR_PARENTID]);
         $matrixrow->set_source_table('qtype_matrix_rows', ['matrixid' => backup::VAR_PARENTID]);
 

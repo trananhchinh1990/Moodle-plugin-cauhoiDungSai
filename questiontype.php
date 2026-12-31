@@ -188,7 +188,15 @@ class qtype_matrix extends question_type
         $matrixid = $matrix->id;
         $matrix->rows = $store->get_matrix_rows_by_matrix_id($matrixid);
         $matrix->cols = $store->get_matrix_cols_by_matrix_id($matrixid);
-        $rawweights = $store->get_matrix_weights_by_question_id($questionid);
+        $weightsfrom = $questionid;
+        if (!$matrix->rows && ($donor = $store->get_moved_matrix($questionid))) {
+            // Releases before 1.1 moved the rows, with their ids, to the next version on every edit.
+            // Read them from there, so that attempts at this version can be shown and graded again.
+            $matrix->rows = $store->get_matrix_rows_by_matrix_id($donor->id);
+            $matrix->cols = $store->get_matrix_cols_by_matrix_id($donor->id);
+            $weightsfrom = $donor->questionid;
+        }
+        $rawweights = $store->get_matrix_weights_by_question_id($weightsfrom);
 
         // Initialize weights.
         $matrix->weights = [];
@@ -688,7 +696,7 @@ class qtype_matrix extends question_type
         foreach ($question->options->cols as $colid => $col) {
             $output .= "<!--col: " . $colid . "-->\n";
             $output .= "    <col>\n";
-            $output .= "        <shorttext>" . $col->shorttext . "</shorttext>\n";
+            $output .= "        <shorttext>" . $this->cdata($col->shorttext) . "</shorttext>\n";
             $output .= "        <description {$format->format($col->description['format'])}>\n";
             $output .= $format->writetext($col->description['text'], 3);
             $output .= "        </description>\n";

@@ -55,6 +55,14 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
             $data->questionid = $this->get_new_parentid('question');
             $newitemid = $DB->insert_record('qtype_matrix', $data);
             $this->set_mapping('matrix', $oldid, $newitemid);
+            if (isset($data->partialgrade1) && !$DB->record_exists('qtype_matrix_options', ['questionid' => $data->questionid])) {
+                $DB->insert_record('qtype_matrix_options', (object) [
+                    'questionid' => $data->questionid,
+                    'partialgrade1' => $data->partialgrade1,
+                    'partialgrade2' => $data->partialgrade2,
+                    'partialgrade3' => $data->partialgrade3,
+                ]);
+            }
         }
     }
 
@@ -177,15 +185,18 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
         foreach ($response as $responsekey => $responseval) {
             if ($responsekey == '_order') {
                 $recodedresponse['_order'] = $this->recode_choice_order($responseval);
+            } else if ($responsekey == '_rowalias' || $responsekey == '_colalias') {
+                $recodedresponse[$responsekey] = $this->recode_alias($responseval, substr($responsekey, 1, 3));
             } else if (substr($responsekey, 0, 4) == 'cell') {
                 $responsekeynocell = substr($responsekey, 4);
                 $responsekeyids = explode('_', $responsekeynocell);
                 $newrowid = $this->get_mappingid('row', $responsekeyids[0]);
-                $newcolid = $this->get_mappingid('col', $responseval) ?? false;
                 if (count($responsekeyids) == 1) {
-                    $recodedresponse['cell' . $newrowid] = $newcolid;
+                    $recodedresponse['cell' . $newrowid] = $this->get_mappingid('col', $responseval);
                 } else if (count($responsekeyids) == 2) {
-                    $recodedresponse['cell' . $newrowid . '_' . $newcolid] = $newcolid;
+                    // Several answers per row: the column is in the name, the value is only a tick.
+                    $newcolid = $this->get_mappingid('col', $responsekeyids[1]);
+                    $recodedresponse['cell' . $newrowid . '_' . $newcolid] = $responseval;
                 } else {
                     $recodedresponse[$responsekey] = $responseval;
                 }
@@ -194,6 +205,22 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
             }
         }
         return $recodedresponse;
+    }
+
+    /**
+     * Recode the "old id:new id" pairs kept when an attempt was regraded with another version.
+     */
+    protected function recode_alias(string $value, string $type): string {
+        $pairs = [];
+        foreach (array_filter(explode(',', $value)) as $pair) {
+            [$from, $to] = explode(':', $pair);
+            $from = $this->get_mappingid($type, $from);
+            $to = $this->get_mappingid($type, $to);
+            if ($from && $to) {
+                $pairs[] = "$from:$to";
+            }
+        }
+        return implode(',', $pairs);
     }
 
     /**

@@ -29,7 +29,8 @@ class rowtext {
      * that the editor does not treat "a<b" in a formula as a tag.
      */
     public static function to_html(string $text): string {
-        if (preg_match('~</?(p|br|span|img|div|strong|em|b|i|u|sub|sup|ul|ol|li|table|a|math|video|audio)\b[^>]*>~i', $text)) {
+        // Only a closing tag or a complete void tag is proof of HTML: "a<b và c>d" is not.
+        if (preg_match('~</[a-z][a-z0-9]*\s*>|<(?:br|hr)\s*/?>|<img\s[^>]*src\s*=~i', $text)) {
             return $text;
         }
         return htmlspecialchars($text, ENT_NOQUOTES, 'UTF-8', false);

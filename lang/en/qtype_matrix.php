@@ -109,3 +109,4 @@ $string['correctanswer'] = 'Correct answer';
 $string['addstatement'] = 'Add statement';
 $string['showmore'] = 'click to write';
 $string['cannotregradesize'] = 'The number of statements or answer columns has changed.';
+$string['choosecorrectanswer'] = 'Choose the correct answer for this statement.';

@@ -119,6 +119,8 @@ class qtype_matrix_edit_form extends question_edit_form
         // Function to toggle the add_rows button and partial grade divs
         function toggleAddRows() {
             var standardRadio = document.getElementById("id_grademethod_standard");
+            // The button does not exist when the kprime interface is switched off.
+            addRowsButton = addRowsButton || {style: {}};
             if (standardRadio.checked) {
                 addRowsButton.disabled = true;
                 addRowsButton.style.display = "none";
@@ -360,9 +362,9 @@ class qtype_matrix_edit_form extends question_edit_form
         }
 
         if (setting::show_kprime_gui()) {
-            $add($mform->createElement('submit', self::PARAM_ADD_ROWS, '+ ' . get_string('addstatement', 'qtype_matrix'),
-                ['data-skip-validation' => 1, 'data-no-submit' => 1]));
+            // Registered first: the element looks this up when it is created, to skip the required fields.
             $mform->registerNoSubmitButton(self::PARAM_ADD_ROWS);
+            $add($mform->createElement('submit', self::PARAM_ADD_ROWS, '+ ' . get_string('addstatement', 'qtype_matrix')));
         }
 
         // The explanation and the extra description stay folded until they are wanted or already filled.
@@ -551,6 +553,8 @@ class qtype_matrix_edit_form extends question_edit_form
             $rowindex = 0;
             foreach ($options->rows as $row) {
                 $colindex = 0;
+                // Nothing selected unless an answer is stored (null would select the first column).
+                $question->{qtype_matrix_grading::cell_name($rowindex, 0, false)} = '';
                 foreach ($options->cols as $col) {
                     $cellnamemultipleanswers = qtype_matrix_grading::cell_name($rowindex, $colindex, true);
                     $cellnamesingleanswer = qtype_matrix_grading::cell_name($rowindex, $colindex, false);
@@ -558,7 +562,9 @@ class qtype_matrix_edit_form extends question_edit_form
                     $weight = $options->weights[$row->id][$col->id];
                     // Todo: check security impact we access and set direct on an object, could be bad.
                     $question->{$cellnamemultipleanswers} = ($weight > 0) ? 'on' : '';
-                    $question->{$cellnamesingleanswer} = $colindex;
+                    if ($weight > 0) {
+                        $question->{$cellnamesingleanswer} = $colindex;
+                    }
                     if (!$options->multiple && $weight > 0) {
                         break;
                     }
@@ -605,6 +611,22 @@ class qtype_matrix_edit_form extends question_edit_form
             if ($this->row_count($fromform) != 4) {
                 $errors['rows_shorttext[0]'] = lang::must_define_1_by_1();
             }
+        }
+        $filled = 0;
+        foreach ($fromform['rows_shorttext'] as $row => $value) {
+            if (rowtext::is_blank($value)) {
+                continue;
+            }
+            $filled++;
+            // A statement without a correct answer could never be answered correctly.
+            // An unchecked radio group arrives as an empty string; the first column is 0.
+            $answer = $fromform[qtype_matrix_grading::cell_name($row, 0, false)] ?? '';
+            if (empty($fromform[self::PARAM_MULTIPLE]) && (string) $answer === '') {
+                $errors["answergroup$row"] = get_string('choosecorrectanswer', 'qtype_matrix');
+            }
+        }
+        if (!$filled) {
+            $errors['rows_shorttext[0]'] = lang::must_define_1_by_1();
         }
         $grading = qtype_matrix::grading($fromform[self::PARAM_GRADE_METHOD]);
         $gradingerrors = $grading->validation($fromform);

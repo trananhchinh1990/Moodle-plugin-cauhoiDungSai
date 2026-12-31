@@ -46,6 +46,26 @@ class question_matrix_store {
     }
 
     /**
+     * The matrix of the first later version of the same question that still has rows.
+     *
+     * @param int $questionid a version without rows
+     * @return false|stdClass
+     */
+    public function get_moved_matrix(int $questionid) {
+        global $DB;
+        $sql = "SELECT m.id, m.questionid
+                  FROM {question_versions} v
+                  JOIN {question_versions} later ON later.questionbankentryid = v.questionbankentryid
+                       AND later.version > v.version
+                  JOIN {qtype_matrix} m ON m.questionid = later.questionid
+                 WHERE v.questionid = :questionid
+                       AND EXISTS (SELECT 1 FROM {qtype_matrix_rows} r WHERE r.matrixid = m.id)
+              ORDER BY later.version ASC";
+        $found = $DB->get_records_sql($sql, ['questionid' => $questionid], 0, 1);
+        return reset($found);
+    }
+
+    /**
      * We may want to insert an existing question to make a copy
      *
      * @param object $matrix
