@@ -38,6 +38,8 @@ class rowtext {
 
     public static function editor_options(\context $context): array {
         global $CFG;
+        // Defines EDITOR_UNLIMITED_FILES; not loaded yet when importing from a script.
+        require_once($CFG->libdir . '/formslib.php');
         return ['maxfiles' => EDITOR_UNLIMITED_FILES, 'maxbytes' => $CFG->maxbytes,
             'subdirs' => 0, 'context' => $context, 'noclean' => true];
     }
