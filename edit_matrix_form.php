@@ -49,7 +49,7 @@ class qtype_matrix_edit_form extends question_edit_form
     const PARAM_USE_DND_UI = 'usedndui';
     const DEFAULT_USE_DND_UI = false;
     const PARAM_SHUFFLE_ANSERS = 'shuffleanswers';
-    const DEFAULT_SHUFFLE_ANSWERS = false;
+    const DEFAULT_SHUFFLE_ANSWERS = true;
 
     /**
      *

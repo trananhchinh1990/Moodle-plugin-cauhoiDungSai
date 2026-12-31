@@ -102,7 +102,7 @@ class qtype_matrix extends question_type
             $question->options->weights = $matrix->weights;
             $question->options->grademethod = $matrix->grademethod;
             // Allow for old versions which don't have this field.
-            $question->options->shuffleanswers = $matrix->shuffleanswers ?? false;
+            $question->options->shuffleanswers = $matrix->shuffleanswers ?? true;
             $question->options->usedndui = $matrix->usedndui;
             $question->options->multiple = $matrix->multiple;
             $question->options->renderer = $matrix->renderer;
@@ -111,7 +111,7 @@ class qtype_matrix extends question_type
             $question->options->cols = [];
             $question->options->weights = [[]];
             $question->options->grademethod = self::defaut_grading()->get_name();
-            $question->options->shuffleanswers = false;
+            $question->options->shuffleanswers = true;
             $question->options->usedndui = false;
             $question->options->multiple = true;
         }
@@ -481,16 +481,13 @@ class qtype_matrix extends question_type
         );
 
         // Shuffleanswers.
-        $shuffleAnswers = $format->trans_single(
+        $question->options->shuffleanswers = $format->trans_single(
             $format->getpath(
                 $data,
                 ['#', 'shuffleanswers', 0, '#'],
-                0
+                1
             )
         );
-
-        $question -> shuffleanswers = $shuffleAnswers;
-
 
         // Multiple.
         $multiple = $format->trans_single(
