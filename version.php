@@ -17,7 +17,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'qtype_matrix';
-$plugin->version = 2024070903;
+$plugin->version = 2099010100; // ZetaFly: set above any moodle.org release so no upstream update is offered.
 $plugin->requires = 2022112800; // Moodle 4.1
-$plugin->release = '3.7.4-zetafly.1 (Build: 2026123100)';
+$plugin->release = 'ZetaFly 1.0 (from 3.7.4)';
 $plugin->maturity = MATURITY_STABLE;
