@@ -18,6 +18,7 @@ use qtype_matrix\local\grading\difference;
 use qtype_matrix\local\lang;
 use qtype_matrix\local\matrix_form_builder;
 use qtype_matrix\local\qtype_matrix_grading;
+use qtype_matrix\local\rowtext;
 use qtype_matrix\local\setting;
 
 defined('MOODLE_INTERNAL') || die;
@@ -268,10 +269,6 @@ class qtype_matrix_edit_form extends question_edit_form
         }
 
         $matrix[] = $builder->create_static('<th>');
-        $matrix[] = $builder->create_static(lang::row_feedback());
-        $matrix[] = $builder->create_static('</th>');
-
-        $matrix[] = $builder->create_static('<th>');
         if (setting::show_kprime_gui()) {
             $matrix[] = $builder->create_submit(self::PARAM_ADD_COLUMNS, '+', [
                 'class' => 'button-add'
@@ -279,56 +276,7 @@ class qtype_matrix_edit_form extends question_edit_form
             $builder->register_no_submit_button(self::PARAM_ADD_COLUMNS);
         }
         $matrix[] = $builder->create_static('</th>');
-
-        $matrix[] = $builder->create_static('</tr></thead><tbody>');
-
-        for ($row = 0; $row < $rowscount; $row++) {
-            $matrix[] = $builder->create_static('<tr>');
-            $matrix[] = $builder->create_static('<td>');
-
-            $matrix[] = $builder->create_static('<div class="input-group">');
-
-            $matrix[] = $builder->create_text("rows_shorttext[$row]", false);
-            $questionpopup = $builder->create_htmlpopup("rows_description[$row]", lang::row_long());
-            $matrix = array_merge($matrix, $questionpopup);
-            $matrix[] = $builder->create_hidden("rowid[$row]");
-
-            $matrix[] = $builder->create_static('</div>');
-            $matrix[] = $builder->create_static('</td>');
-
-            for ($col = 0; $col < $colscount; $col++) {
-                $matrix[] = $builder->create_static('<td>');
-                $cellcontent = $grading->create_cell_element($mform, $row, $col, $multiple);
-                $cellcontent = $cellcontent ?: $builder->create_static('');
-                $matrix[] = $cellcontent;
-                $matrix[] = $builder->create_static('</td>');
-            }
-
-            $matrix[] = $builder->create_static('<td class="feedback">');
-
-            $feedbackpopup = $builder->create_htmlpopup("rows_feedback[$row]", lang::row_feedback());
-            $matrix = array_merge($matrix, $feedbackpopup);
-
-            $matrix[] = $builder->create_static('</td>');
-
-            $matrix[] = $builder->create_static('<td></td>');
-
-            $matrix[] = $builder->create_static('</tr>');
-        }
-
-        $matrix[] = $builder->create_static('<tr>');
-        $matrix[] = $builder->create_static('<td>');
-        if (setting::show_kprime_gui()) {
-            $matrix[] = $builder->create_submit('add_rows', '+', ['class' => 'button-add']);
-            $builder->register_no_submit_button('add_rows');
-        }
-        $matrix[] = $builder->create_static('</td>');
-        for ($col = 0; $col < $colscount; $col++) {
-            $matrix[] = $builder->create_static('<td>');
-            $matrix[] = $builder->create_static('</td>');
-        }
-        $matrix[] = $builder->create_static('</tr>');
-        $matrix[] = $builder->create_static('</tbody></table>');
+        $matrix[] = $builder->create_static('</tr></thead></table>');
 
         $matrixheader = $builder->create_header('matrixheader');
         $matrixgroup = $builder->create_group('matrix', null, $matrix, '', false);
@@ -341,6 +289,7 @@ class qtype_matrix_edit_form extends question_edit_form
             $builder->disabled_if('defaultgrade', self::PARAM_GRADE_METHOD, 'eq', 'none');
             $builder->insert_element_before($refreshbutton, 'tagsheader');
             $builder->insert_element_before($matrixgroup, 'tagsheader');
+            $this->add_statements($rowscount, $colscount, $multiple, 'tagsheader');
         } else {
             $this->_form->addElement($matrixheader);
             $refreshbutton = $builder->create_submit('refresh_matrix');
@@ -349,6 +298,7 @@ class qtype_matrix_edit_form extends question_edit_form
             $builder->disabled_if('defaultgrade', self::PARAM_GRADE_METHOD, 'eq', 'none');
             $this->_form->addElement($refreshbutton);
             $this->_form->addElement($matrixgroup);
+            $this->add_statements($rowscount, $colscount, $multiple, null);
         }
 
         if ($colscount > 1 && (empty($this->question->id) || empty($this->question->options->rows))) {
@@ -356,6 +306,82 @@ class qtype_matrix_edit_form extends question_edit_form
             $builder->set_default('cols_shorttext[1]', lang::false_());
         }
         $this->_form->setExpanded('matrixheader');
+    }
+
+    /**
+     * One block per answer statement: correct answer, statement editor, explanation editor.
+     */
+    protected function add_statements(int $rowscount, int $colscount, bool $multiple, ?string $before): void
+    {
+        $mform = $this->_form;
+        $options = rowtext::editor_options($this->context);
+        $add = function($element) use ($mform, $before) {
+            if ($before) {
+                $mform->insertElementBefore($element, $before);
+            } else {
+                $mform->addElement($element);
+            }
+        };
+
+        $labels = [];
+        $posted = optional_param_array(self::PARAM_COLS, [], PARAM_TEXT);
+        $saved = array_values((array) ($this->question->options->cols ?? []));
+        for ($col = 0; $col < $colscount; $col++) {
+            $default = [lang::true_(), lang::false_()][$col] ?? (string) ($col + 1);
+            $label = $posted[$col] ?? ($saved[$col]->shorttext ?? $default);
+            $labels[$col] = s($label !== '' ? $label : $default);
+        }
+
+        for ($row = 0; $row < $rowscount; $row++) {
+            $letter = $row < 26 ? chr(ord('a') + $row) : (string) ($row + 1);
+            $add($mform->createElement('static', "statementstart$row", '',
+                '<hr><h5 class="qtype-matrix-statement">' . get_string('statementno', 'qtype_matrix', $letter) . '</h5>'));
+
+            $cells = [];
+            for ($col = 0; $col < $colscount; $col++) {
+                $cellname = qtype_matrix_grading::cell_name($row, $col, $multiple);
+                $cells[] = $multiple
+                    ? $mform->createElement('checkbox', $cellname, '', $labels[$col])
+                    : $mform->createElement('radio', $cellname, '', $labels[$col], $col);
+            }
+            $add($mform->createElement('group', "answergroup$row", get_string('correctanswer', 'qtype_matrix'),
+                $cells, ' &nbsp; ', false));
+            $add($mform->createElement('editor', "rows_shorttext[$row]", get_string('statementtext', 'qtype_matrix'),
+                ['rows' => 10], $options));
+            $mform->setType("rows_shorttext[$row]", PARAM_RAW);
+            $add($mform->createElement('editor', "rows_feedback[$row]", lang::row_feedback(),
+                ['rows' => 7], $options));
+            $mform->setType("rows_feedback[$row]", PARAM_RAW);
+            $add($mform->createElement('editor', "rows_description[$row]", lang::row_long(),
+                ['rows' => 3]));
+            $mform->setType("rows_description[$row]", PARAM_RAW);
+            $add($mform->createElement('hidden', "rowid[$row]"));
+            $mform->setType("rowid[$row]", PARAM_INT);
+        }
+
+        if (setting::show_kprime_gui()) {
+            $add($mform->createElement('submit', self::PARAM_ADD_ROWS, '+ ' . get_string('addstatement', 'qtype_matrix'),
+                ['data-skip-validation' => 1, 'data-no-submit' => 1]));
+            $mform->registerNoSubmitButton(self::PARAM_ADD_ROWS);
+        }
+
+        // The explanation and the extra description stay folded until they are wanted or already filled.
+        global $PAGE;
+        $labelmore = get_string('showmore', 'qtype_matrix');
+        $PAGE->requires->js_amd_inline('require([], function() {
+            document.querySelectorAll("[id^=fitem_id_rows_feedback_], [id^=fitem_id_rows_description_]").forEach(function(item) {
+                var area = item.querySelector("textarea");
+                var label = item.querySelector("label");
+                if (!area || area.value.replace(/<(?!img)[^>]*>|&nbsp;|\\s/g, "") !== "") { return; }
+                var link = document.createElement("button");
+                link.type = "button";
+                link.className = "btn btn-link p-0 mb-2 ms-3";
+                link.textContent = "\u25B8 " + (label ? label.textContent.trim() : "") + " (" + ' . json_encode($labelmore) . ' + ")";
+                item.style.display = "none";
+                item.parentNode.insertBefore(link, item);
+                link.addEventListener("click", function() { item.style.display = ""; link.remove(); });
+            });
+        });');
     }
 
     /**
@@ -502,11 +528,15 @@ class qtype_matrix_edit_form extends question_edit_form
             $question->rows_description = [];
             $question->rows_feedback = [];
             $question->rowid = [];
+            $index = 0;
             foreach ($options->rows as $row) {
-                $question->rows_shorttext[] = $row->shorttext;
-                $question->rows_description[] = $row->description;
-                $question->rows_feedback[] = $row->feedback;
-                $question->rowid[] = $row->id;
+                $question->rows_shorttext[$index] = $this->prepare_editor("rows_shorttext[$index]", 'rowtext',
+                    $row->id, rowtext::to_html($row->shorttext));
+                $question->rows_description[$index] = $row->description;
+                $question->rows_feedback[$index] = $this->prepare_editor("rows_feedback[$index]", 'rowfeedback',
+                    $row->id, $row->feedback['text'] ?? '');
+                $question->rowid[$index] = $row->id;
+                $index++;
             }
 
             $question->cols_shorttext = [];
@@ -541,6 +571,14 @@ class qtype_matrix_edit_form extends question_edit_form
          * after setting up values for question
          */
         parent::set_data($question);
+    }
+
+    private function prepare_editor(string $element, string $area, int $rowid, ?string $text): array
+    {
+        $draftid = file_get_submitted_draft_itemid($element);
+        $text = file_prepare_draft_area($draftid, $this->context->id, 'qtype_matrix', $area, $rowid,
+            rowtext::editor_options($this->context), (string) $text);
+        return ['text' => $text, 'format' => FORMAT_HTML, 'itemid' => $draftid];
     }
 
     /**

@@ -73,4 +73,11 @@ class backup_qtype_matrix_plugin extends backup_qtype_plugin {
         // Don't need to annotate ids nor files.
         return $plugin;
     }
+
+    /**
+     * File areas of the answer statements, mapped by row id on restore.
+     */
+    public static function get_qtype_fileareas() {
+        return ['rowtext' => 'qtype_matrix_row', 'rowfeedback' => 'qtype_matrix_row'];
+    }
 }

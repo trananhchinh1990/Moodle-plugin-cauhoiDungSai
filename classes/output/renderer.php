@@ -74,7 +74,7 @@ class renderer extends qtype_with_combined_feedback_renderer {
         foreach ($order as $rowid) {
             $row = $question->rows[$rowid];
             $rowdata = [];
-            $rowdata[] = self::matrix_header($row);
+            $rowdata[] = self::matrix_row($qa, $row);
             foreach ($question->cols as $col) {
                 $key = $question->key($row, $col);
                 $cellname = $qa->get_field_prefix() . $key;
@@ -97,7 +97,12 @@ class renderer extends qtype_with_combined_feedback_renderer {
             if ($options->correctness) {
                 $rowgrade = $question->grading()->grade_row($question, $row, $response);
                 $feedback = $row->feedback['text'];
-                $feedback = strip_tags($feedback) ? format_text($feedback) : '';
+                if (\qtype_matrix\local\rowtext::is_blank($feedback)) {
+                    $feedback = '';
+                } else {
+                    $feedback = $qa->rewrite_pluginfile_urls($feedback, 'qtype_matrix', 'rowfeedback', $row->id);
+                    $feedback = format_text($feedback, FORMAT_HTML, ['noclean' => true]);
+                }
                 $rowdata[] = $this->feedback_image($rowgrade) . $feedback;
             }
             $table->data[] = $rowdata;
@@ -106,6 +111,16 @@ class renderer extends qtype_with_combined_feedback_renderer {
         $result = html_writer::tag('div', $questiontext, ['class' => 'question_text']);
         $result .= html_writer::table($table);
         return $result;
+    }
+
+    /** Answer statement cell: rich text with its images. */
+    protected static function matrix_row(question_attempt $qa, object $row): string {
+        $text = \qtype_matrix\local\rowtext::to_html($row->shorttext);
+        $text = $qa->rewrite_pluginfile_urls($text, 'qtype_matrix', 'rowtext', $row->id);
+        $description = $row->description['text'];
+        $description = strip_tags($description)
+            ? '<span class="description" >' . format_text($description) . '</span>' : '';
+        return '<div class="title">' . format_text($text, FORMAT_HTML, ['noclean' => true]) . '</div>' . $description;
     }
 
     public static function matrix_header(?object $header): string {

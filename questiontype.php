@@ -21,6 +21,7 @@
 
 use qtype_matrix\local\qtype_matrix_grading;
 use qtype_matrix\local\question_matrix_store;
+use qtype_matrix\local\rowtext;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -73,8 +74,41 @@ class qtype_matrix extends question_type
         if (empty($questionid)) {
             return;
         }
+        // Files first: their item ids are the row ids removed below.
+        if ($contextid) {
+            $this->delete_files($questionid, $contextid);
+        }
         $this->delete_question_options($questionid);
         parent::delete_question($questionid, $contextid);
+    }
+
+    public function move_files($questionid, $oldcontextid, $newcontextid)
+    {
+        parent::move_files($questionid, $oldcontextid, $newcontextid);
+        $fs = get_file_storage();
+        foreach ($this->row_ids($questionid) as $rowid) {
+            foreach (rowtext::AREAS as $area) {
+                $fs->move_area_files_to_new_context($oldcontextid, $newcontextid, 'qtype_matrix', $area, $rowid);
+            }
+        }
+    }
+
+    protected function delete_files($questionid, $contextid)
+    {
+        parent::delete_files($questionid, $contextid);
+        $fs = get_file_storage();
+        foreach ($this->row_ids($questionid) as $rowid) {
+            foreach (rowtext::AREAS as $area) {
+                $fs->delete_area_files($contextid, 'qtype_matrix', $area, $rowid);
+            }
+        }
+    }
+
+    private function row_ids($questionid): array
+    {
+        global $DB;
+        return $DB->get_fieldset_sql('SELECT r.id FROM {qtype_matrix_rows} r
+            JOIN {qtype_matrix} m ON m.id = r.matrixid WHERE m.questionid = ?', [$questionid]);
     }
 
     /**
@@ -214,60 +248,70 @@ class qtype_matrix extends question_type
 
         $matrixid = $matrix->id;
 
-        // Rows.
-        // Mapping for indexes to db ids.
+        // A new question version has no matrix record yet. Its rows and columns must then be
+        // inserted: re-using the submitted ids would move them away from the previous version.
+        $fresh = $isnew || $makecopy;
+        $context = $question->context;
+
+        // Rows. Keys are the positions in the form, so that the answers stay aligned.
         $rowids = [];
         foreach ($question->rows_shorttext as $i => $short) {
-            $rowid = $question->rowid[$i];
-            $isnew = !$rowid;
+            $rowid = $fresh ? 0 : ($question->rowid[$i] ?? 0);
+            $feedback = $question->rows_feedback[$i] ?? ['text' => '', 'format' => FORMAT_HTML];
+            $description = $question->rows_description[$i] ?? ['text' => '', 'format' => FORMAT_HTML];
             $row = (object) [
                 'id' => $rowid,
                 'matrixid' => $matrixid,
-                'shorttext' => $question->rows_shorttext[$i],
-                'description' => $question->rows_description[$i],
-                'feedback' => $question->rows_feedback[$i]
+                'shorttext' => rowtext::text($short),
+                'description' => $description,
+                'feedback' => ['text' => rowtext::text($feedback)]
             ];
-            $delete = empty($row->shorttext);
 
-            if ($delete && $isnew) {
-                // Noop?
+            if (rowtext::is_blank($short)) {
+                if ($rowid) {
+                    $store->delete_matrix_row($row);
+                }
                 continue;
-            } else if ($delete) {
-                $store->delete_matrix_row($row);
-            } else if ($isnew || $makecopy) {
-                $store->insert_matrix_row($row);
-                $rowids[] = $row->id;
-            } else {
+            }
+            if ($rowid) {
                 $store->update_matrix_row($row);
-                $rowids[] = $row->id;
+            } else {
+                $store->insert_matrix_row($row);
+            }
+            $rowids[$i] = $row->id;
+
+            // Move embedded images from the draft areas to this row.
+            foreach (['rowtext' => ['shorttext', $short], 'rowfeedback' => ['feedback', $feedback]] as $area => [$field, $value]) {
+                if (is_array($value) && !empty($value['itemid'])) {
+                    $text = file_save_draft_area_files($value['itemid'], $context->id, 'qtype_matrix', $area,
+                        $row->id, rowtext::editor_options($context), $value['text']);
+                    $DB->set_field('qtype_matrix_rows', $field, $text, ['id' => $row->id]);
+                }
             }
         }
 
         // Cols.
-        // Mapping for indexes to db ids.
         $colids = [];
         foreach ($question->cols_shorttext as $i => $short) {
-            $colid = $question->colid[$i];
-            $isnew = !$colid;
+            $colid = $fresh ? 0 : ($question->colid[$i] ?? 0);
             $col = (object) [
                 'id' => $colid,
                 'matrixid' => $matrixid,
-                'shorttext' => $question->cols_shorttext[$i],
+                'shorttext' => $short,
                 'description' => $question->cols_description[$i]
             ];
-            $delete = empty($col->shorttext);
-            if ($delete && $isnew) {
-                // Noop?
+            if (empty($col->shorttext)) {
+                if ($colid) {
+                    $store->delete_matrix_col($col);
+                }
                 continue;
-            } else if ($delete) {
-                $store->delete_matrix_col($col);
-            } else if (!$colid || $makecopy) {
-                $store->insert_matrix_col($col);
-                $colids[] = $col->id;
-            } else {
-                $store->update_matrix_col($col);
-                $colids[] = $question->colid[$i];
             }
+            if ($colid) {
+                $store->update_matrix_col($col);
+            } else {
+                $store->insert_matrix_col($col);
+            }
+            $colids[$i] = $col->id;
         }
 
         // Weights.
@@ -314,7 +358,6 @@ class qtype_matrix extends question_type
             }
         }
 
-        $context = $question->context;
         $options = $DB->get_record('qtype_matrix_options', array('questionid' => $question->id));
 
         // Nếu không tìm thấy bản ghi, tạo mới một đối tượng $options.
@@ -525,7 +568,13 @@ class qtype_matrix extends question_type
         $rowsxml = $data['#']['row'];
 
         foreach ($rowsxml as $rowxml) {
-            $question->rows_shorttext[$index] = $format->getpath($rowxml, ['#', 'shorttext', 0, '#'], '');
+            $short = $format->getpath($rowxml, ['#', 'shorttext', 0, '#'], '');
+            $shortfiles = $format->getpath($rowxml, ['#', 'shorttextfiles', 0, '#', 'file'], [], false);
+            $question->rows_shorttext[$index] = [
+                'text' => $short,
+                'format' => FORMAT_HTML,
+                'itemid' => $format->import_files_as_draft($shortfiles)
+            ];
 
             $question->rows_description[$index] = [
                 'text' => $format->getpath($rowxml, ['#', 'description', 0, '#', 'text', 0, '#'], ''),
@@ -538,7 +587,9 @@ class qtype_matrix extends question_type
                 'text' => $format->getpath($rowxml, ['#', 'feedback', 0, '#', 'text', 0, '#'], ''),
                 'format' => $format->trans_format(
                     $format->getpath($rowxml, ['#', 'feedback', 0, '@', 'format'], 'html')
-                )
+                ),
+                'itemid' => $format->import_files_as_draft(
+                    $format->getpath($rowxml, ['#', 'feedback', 0, '#', 'file'], [], false))
             ];
             $question->rowid[$index] = false;
             $index++;
@@ -613,15 +664,22 @@ class qtype_matrix extends question_type
         $output .= "    <use_dnd_ui>" . $question->options->usedndui . "</use_dnd_ui>\n";
 
         // Rows.
+        $fs = get_file_storage();
         foreach ($question->options->rows as $rowid => $row) {
             $output .= "<!--row: " . $rowid . "-->\n";
             $output .= "    <row>\n";
-            $output .= "        <shorttext>" . $row->shorttext . "</shorttext>\n";
+            $output .= "        <shorttext>" . $this->cdata($row->shorttext) . "</shorttext>\n";
+            $files = $fs->get_area_files($question->contextid, 'qtype_matrix', 'rowtext', $rowid, 'filename', false);
+            if ($files) {
+                $output .= "        <shorttextfiles>\n" . $format->write_files($files) . "        </shorttextfiles>\n";
+            }
             $output .= "        <description {$format->format($row->description['format'])}>\n";
             $output .= $format->writetext($row->description['text'], 3);
             $output .= "        </description>\n";
             $output .= "        <feedback {$format->format($row->feedback['format'])}>\n";
             $output .= $format->writetext($row->feedback['text'], 3);
+            $output .= $format->write_files(
+                $fs->get_area_files($question->contextid, 'qtype_matrix', 'rowfeedback', $rowid, 'filename', false));
             $output .= "        </feedback>\n";
             $output .= "    </row>\n";
         }
@@ -671,6 +729,11 @@ class qtype_matrix extends question_type
         $output .= '    <renderer>' . $question->options->renderer . "</renderer>\n";
 
         return $output;
+    }
+
+    private function cdata(string $text): string
+    {
+        return '<![CDATA[' . str_replace(']]>', ']]]]><![CDATA[>', $text) . ']]>';
     }
 
     /**

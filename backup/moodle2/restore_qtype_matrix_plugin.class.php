@@ -127,6 +127,7 @@ class restore_qtype_matrix_plugin extends restore_qtype_plugin {
             throw new restore_step_exception('error_question_answers_missing_in_db');
         } else {
             $this->set_mapping('row', $oldid, $newitemid);
+            $this->set_mapping('qtype_matrix_row', $oldid, $newitemid, true);
         }
     }
 

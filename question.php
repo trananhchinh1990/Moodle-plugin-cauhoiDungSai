@@ -21,6 +21,7 @@
 
 use qtype_matrix\local\lang;
 use qtype_matrix\local\qtype_matrix_grading;
+use qtype_matrix\local\rowtext;
 
 /**
  * Represents a matrix question.
@@ -46,6 +47,15 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     protected $order = null;
 
+    /** Step variables: ids used by earlier versions, kept when an attempt is regraded. */
+    const KEY_ROW_ALIAS = '_rowalias';
+    const KEY_COL_ALIAS = '_colalias';
+
+    /** @var array old id => id in this version */
+    protected $rowalias = [];
+    /** @var array old id => id in this version */
+    protected $colalias = [];
+
     /**
      * The user's response of cell at $row, $col. That is if the cell is checked or not.
      * If the user didn't make an answer at all (no response) the method returns false.
@@ -58,6 +68,7 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     public function response(array $response, $row, $col): bool
     {
+        $response = $this->normalise_response($response);
         // A student may respond with a question with the multiple answer turned on.
         // Later the teacher may turn that flag off. The result is that the question
         // and response formats won't match.
@@ -179,6 +190,96 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
         $this->write_data($step);
     }
 
+    public function check_file_access($qa, $options, $component, $filearea, $args, $forcedownload)
+    {
+        if ($component === 'qtype_matrix' && in_array($filearea, rowtext::AREAS)) {
+            $rowid = (int) reset($args);
+            return isset($this->rows[$rowid]) && ($filearea === 'rowtext' || $options->correctness);
+        }
+        return parent::check_file_access($qa, $options, $component, $filearea, $args, $forcedownload);
+    }
+
+    /**
+     * Regrading with a newer version: rows and columns have new ids there. The stored order is
+     * translated by position, and the old ids are remembered so that the answers, which are
+     * replayed afterwards, can still be read.
+     */
+    public function update_attempt_state_data_for_new_version(question_attempt_step $oldstep,
+            question_definition $oldquestion)
+    {
+        $data = parent::update_attempt_state_data_for_new_version($oldstep, $oldquestion);
+        $rowalias = $this->alias_map($oldstep->get_qt_var(self::KEY_ROW_ALIAS), $oldquestion->rows, $this->rows);
+        $colalias = $this->alias_map($oldstep->get_qt_var(self::KEY_COL_ALIAS), $oldquestion->cols, $this->cols);
+        $order = $oldstep->get_qt_var(self::KEY_ROWS_ORDER);
+        if ($order !== null) {
+            $data[self::KEY_ROWS_ORDER] = implode(',', array_map(
+                fn($id) => $rowalias[$id] ?? $id, explode(',', $order)));
+        }
+        $data[self::KEY_ROW_ALIAS] = $this->encode_alias($rowalias);
+        $data[self::KEY_COL_ALIAS] = $this->encode_alias($colalias);
+        return $data;
+    }
+
+    public function validate_can_regrade_with_other_version(question_definition $otherversion): ?string
+    {
+        if (count($this->rows) != count($otherversion->rows) || count($this->cols) != count($otherversion->cols)) {
+            return get_string('cannotregradesize', 'qtype_matrix');
+        }
+        return null;
+    }
+
+    private function alias_map(?string $earlier, array $old, array $new): array
+    {
+        $newids = array_keys($new);
+        $step = [];
+        foreach (array_keys($old) as $i => $id) {
+            if (isset($newids[$i])) {
+                $step[$id] = $newids[$i];
+            }
+        }
+        $map = [];
+        foreach ($this->decode_alias($earlier) as $first => $id) {
+            $map[$first] = $step[$id] ?? $id;
+        }
+        return array_filter($map + $step, fn($to, $from) => $to != $from, ARRAY_FILTER_USE_BOTH);
+    }
+
+    private function encode_alias(array $map): string
+    {
+        return implode(',', array_map(fn($from, $to) => "$from:$to", array_keys($map), $map));
+    }
+
+    private function decode_alias(?string $value): array
+    {
+        $map = [];
+        foreach (array_filter(explode(',', (string) $value)) as $pair) {
+            [$from, $to] = explode(':', $pair);
+            $map[(int) $from] = (int) $to;
+        }
+        return $map;
+    }
+
+    /** Rewrite answers saved against an earlier version so that they use the current ids. */
+    private function normalise_response(array $response): array
+    {
+        if (!$this->rowalias && !$this->colalias) {
+            return $response;
+        }
+        $result = [];
+        foreach ($response as $key => $value) {
+            if (preg_match('/^cell(\d+)(?:_(\d+))?$/', $key, $m)) {
+                $key = 'cell' . ($this->rowalias[$m[1]] ?? $m[1]);
+                if (isset($m[2])) {
+                    $key .= '_' . ($this->colalias[$m[2]] ?? $m[2]);
+                } else {
+                    $value = $this->colalias[$value] ?? $value;
+                }
+            }
+            $result[$key] = $value;
+        }
+        return $result;
+    }
+
     /**
      * @return bool True if rows should be shuffled. False otherwise.
      * @throws dml_exception
@@ -266,6 +367,8 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     protected function load_data(question_attempt_step $step): void
     {
+        $this->rowalias = $this->decode_alias($step->get_qt_var(self::KEY_ROW_ALIAS));
+        $this->colalias = $this->decode_alias($step->get_qt_var(self::KEY_COL_ALIAS));
         $order = $step->get_qt_var(self::KEY_ROWS_ORDER);
         if ($order !== null) {
             $this->order = explode(',', $order);
@@ -391,6 +494,7 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     public function is_complete_response(array $response): bool
     {
+        $response = $this->normalise_response($response);
         if ($this->multiple) {
             return true;
         }
@@ -482,14 +586,15 @@ class qtype_matrix_question extends question_graded_automatically_with_countback
      */
     public function summarise_response(array $response): string
     {
+        $response = $this->normalise_response($response);
         $result = [];
         foreach ($this->order ?? array_keys($this->rows) as $rowid) {
             $row = $this->rows[$rowid];
             foreach ($this->cols as $col) {
                 $key = $this->key($row, $col);
                 $value = $response[$key] ?? false;
-                if ($value === $col->id || $value === 'on') {
-                    $result[] = "$row->shorttext: $col->shorttext";
+                if ((string) $value === (string) $col->id || $value === 'on') {
+                    $result[] = rowtext::plain($row->shorttext) . ": $col->shorttext";
                 }
             }
         }

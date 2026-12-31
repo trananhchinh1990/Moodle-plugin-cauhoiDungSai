@@ -102,3 +102,10 @@ $string['partialgrade1'] = 'Grade when 3 rows are correct';
 $string['partialgrade2'] = 'Grade when 2 rows are correct';
 $string['partialgrade3'] = 'Grade when 1 row is correct';
 $string['standard'] = 'Vietnam MOET grading method';
+
+$string['statementno'] = 'Answer statement {$a}';
+$string['statementtext'] = 'Statement';
+$string['correctanswer'] = 'Correct answer';
+$string['addstatement'] = 'Add statement';
+$string['showmore'] = 'click to write';
+$string['cannotregradesize'] = 'The number of statements or answer columns has changed.';
