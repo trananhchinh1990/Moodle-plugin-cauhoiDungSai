@@ -15,12 +15,12 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 global $CFG;
 
-$string['pluginname'] = 'Matrix/Kprime';
+$string['pluginname'] = 'ZetaFly-cau-hoi-dung-sai';
 if (!property_exists($CFG, 'qtype_matrix_show_non_kprime_gui') || $CFG->qtype_matrix_show_non_kprime_gui !== '0') {
-    $string['pluginname'] = 'Matrix/Kprime';
+    $string['pluginname'] = 'ZetaFly-cau-hoi-dung-sai';
     $string['pluginnamesummary'] = 'In matrix questions various statements regarding a common subject have to be rated correctly. In Kprime questions exactly four such statements have to be correctly rated as “true” or “false”.';
-    $string['pluginnameadding'] = 'Adding a Matrix/Kprime question';
-    $string['pluginnameediting'] = 'Editing a Matrix/Kprime question';
+    $string['pluginnameadding'] = 'Adding a ZetaFly-cau-hoi-dung-sai question';
+    $string['pluginnameediting'] = 'Editing a ZetaFly-cau-hoi-dung-sai question';
     $string['pluginname_help'] = '<p>Matrix questions consist of an item stem such as a question or incomplete statement, and multiple answer statements, such as corresponding answers or completions. Students rate these statements as “true” or “false”. Alternatively, custom ratings for the answer statements may be defined.
 Kprime questions consist of an item stem and four corresponding answer statements. For each answer statement students have to decide whether it is right or wrong.</p>';
     $string['grademethod_help'] = '<ul>
@@ -31,10 +31,10 @@ Kprime questions consist of an item stem and four corresponding answer statement
 <li><b>Vietnam MOET grading method</b>: The student’s score is determined based on custom criteria defined by the instructor.</li>
 </ul>';
 } else {
-    $string['pluginname'] = 'Kprime';
+    $string['pluginname'] = 'ZetaFly-cau-hoi-dung-sai';
     $string['pluginnamesummary'] = 'In Kprime questions exactly four such statements have to be correctly rated as “true” or “false”.';
-    $string['pluginnameadding'] = 'Adding a Kprime question';
-    $string['pluginnameediting'] = 'Editing a Kprime question';
+    $string['pluginnameadding'] = 'Adding a ZetaFly-cau-hoi-dung-sai question';
+    $string['pluginnameediting'] = 'Editing a ZetaFly-cau-hoi-dung-sai question';
     $string['pluginname_help'] = '<p>Kprime questions consist of an item stem and four corresponding answer statements. For each answer statement students have to decide whether it is right or wrong.</p>';
     $string['grademethod_help'] = '<ul>
 <li><b>Kprime</b>: The student receives one point, if all responses are correct, half a point if one response is wrong and the rest of responses are correct, and zero points otherwise.</li>
