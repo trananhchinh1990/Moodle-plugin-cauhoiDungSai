@@ -573,6 +573,11 @@ class qtype_matrix_edit_form extends question_edit_form
                 $rowindex++;
             }
         }
+        // No answer is preselected: without a value the form would tick the first column.
+        for ($i = 0; $i < 20; $i++) {
+            $cell = qtype_matrix_grading::cell_name($i, 0, false);
+            $question->{$cell} = $question->{$cell} ?? '';
+        }
         /* set data should be called on new questions to set up course id, etc
          * after setting up values for question
          */
